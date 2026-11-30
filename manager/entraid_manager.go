@@ -110,6 +110,16 @@ func (e *entraidTokenManager) getToken(ctx context.Context, forceRefresh bool, s
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		if !forceRefresh && scheduled == nil {
+			// Most reads only return the cached token; they need no write lock.
+			e.tokenRWLock.RLock()
+			current := e.token
+			if canUseCachedToken(current) && !e.needsDemandRefresh(current) {
+				e.tokenRWLock.RUnlock()
+				return current, nil
+			}
+			e.tokenRWLock.RUnlock()
+		}
 		e.tokenRWLock.Lock()
 		if scheduled != nil {
 			inBackoff := attempt == 0 && time.Now().Before(e.nextDemand)
@@ -171,6 +181,19 @@ func (e *entraidTokenManager) getToken(ctx context.Context, forceRefresh bool, s
 			return flight.token, flight.err
 		}
 	}
+}
+
+// needsDemandRefresh reports whether a cached read of the due token current
+// must start a refresh or mark one as demanded, which needs the write lock.
+// Called with tokenRWLock held.
+func (e *entraidTokenManager) needsDemandRefresh(current *token.Token) bool {
+	if e.ctx == nil || e.durationToRenewal(current) != 0 {
+		return false
+	}
+	if e.acquire != nil {
+		return !e.acquire.demand
+	}
+	return !time.Now().Before(e.nextDemand)
 }
 
 func (e *entraidTokenManager) GetToken(forceRefresh bool) (*token.Token, error) {
