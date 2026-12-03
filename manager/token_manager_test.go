@@ -20,6 +20,7 @@ import (
 	"github.com/redis/go-redis-entraid/token"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 var assertFuncNameMatches = func(t *testing.T, func1, func2 interface{}) {
@@ -183,8 +184,8 @@ func TestTokenManager_Close(t *testing.T) {
 		var stopper StopFunc
 		assert.NotPanics(t, func() {
 			stopper, err = tokenManager.Start(listener)
-			assert.NotNil(t, stopper)
-			assert.NoError(t, err)
+			require.NoError(t, err)
+			require.NotNil(t, stopper)
 		})
 		assert.NotNil(t, tm.listener)
 
@@ -223,8 +224,8 @@ func TestTokenManager_Close(t *testing.T) {
 
 		assert.NotPanics(t, func() {
 			cancel, err := tokenManager.Start(listener)
-			assert.NotNil(t, cancel)
-			assert.NoError(t, err)
+			require.NoError(t, err)
+			require.NotNil(t, cancel)
 			assert.NotNil(t, tm.listener)
 			err = cancel()
 			assert.NoError(t, err)
@@ -259,8 +260,8 @@ func TestTokenManager_Close(t *testing.T) {
 
 		assert.NotPanics(t, func() {
 			stopper, err := tokenManager.Start(listener)
-			assert.NotNil(t, stopper)
-			assert.NoError(t, err)
+			require.NoError(t, err)
+			require.NotNil(t, stopper)
 			assert.NotNil(t, tm.listener)
 			var hasStopped int
 			var alreadyStopped int32
@@ -581,8 +582,8 @@ func TestEntraidTokenManager_GetToken(t *testing.T) {
 		listener.On("OnNext", testTokenValid).Return()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 
 		token1, err := tokenManager.GetToken(false)
@@ -1040,8 +1041,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		mParser.On("ParseResponse", idpResponse).Return(token1, nil).Once()
 
 		stopper, err := tokenManager.Start(listener)
-		assert.NotNil(t, stopper)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, stopper)
 		assert.NotNil(t, tm.listener)
 
 		toRenewal := tm.durationToRenewal(cachedTokenForTest(tm))
@@ -1109,8 +1110,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		listener.On("OnNext", mock.AnythingOfType("*token.Token")).Return()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 
 		toRenewal := tm.durationToRenewal(cachedTokenForTest(tm))
@@ -1164,8 +1165,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		}).Return(idpResponse, nil)
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 
 		toRenewal := tm.durationToRenewal(cachedTokenForTest(tm))
@@ -1218,8 +1219,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		listener.On("OnNext", mock.AnythingOfType("*token.Token")).Return()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 		defer cancel()
 		assert.NotNil(t, cachedTokenForTest(tm))
@@ -1273,8 +1274,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		}).Return().Maybe()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 
 		noErrCall.Unset()
@@ -1330,8 +1331,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		}).Return()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 
 		noErrCall.Unset()
@@ -1412,8 +1413,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		}).Return()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 		toRenewal := tm.durationToRenewal(cachedTokenForTest(tm))
 		assert.NotEqual(t, time.Duration(0), toRenewal)
@@ -1488,8 +1489,8 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		}).Return().Maybe()
 
 		cancel, err := tokenManager.Start(listener)
-		assert.NotNil(t, cancel)
-		assert.NoError(t, err)
+		require.NoError(t, err)
+		require.NotNil(t, cancel)
 		assert.NotNil(t, tm.listener)
 
 		noErrCall.Unset()
