@@ -1009,6 +1009,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		mParser := &mockIdentityProviderResponseParser{}
 		tokenManager, err := NewTokenManager(idp,
 			TokenManagerOptions{
+				ExpirationRefreshRatio:         0.07,
 				IdentityProviderResponseParser: mParser,
 			},
 		)
@@ -1018,7 +1019,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		assert.True(t, ok)
 		assert.Nil(t, tm.listener)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 		authResultVal := testAuthResult(expiresOn)
 		idpResponse := &authResult{
@@ -1188,7 +1189,9 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		idp := &mockIdentityProvider{}
 		listener := &mockTokenListener{}
 		tokenManager, err := NewTokenManager(idp,
-			TokenManagerOptions{},
+			TokenManagerOptions{
+				ExpirationRefreshRatio: 0.07,
+			},
 		)
 		assert.NoError(t, err)
 		assert.NotNil(t, tokenManager)
@@ -1198,7 +1201,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 
 		res := testAuthResult(expiresOn)
@@ -1238,7 +1241,9 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		idp := &mockIdentityProvider{}
 		listener := &mockTokenListener{}
 		tokenManager, err := NewTokenManager(idp,
-			TokenManagerOptions{},
+			TokenManagerOptions{
+				ExpirationRefreshRatio: 0.07,
+			},
 		)
 		assert.NoError(t, err)
 		assert.NotNil(t, tokenManager)
@@ -1248,7 +1253,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 		res := testAuthResult(expiresOn)
 		idpResponse := &authResult{
@@ -1293,7 +1298,9 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		idp := &mockIdentityProvider{}
 		listener := &mockTokenListener{}
 		tokenManager, err := NewTokenManager(idp,
-			TokenManagerOptions{},
+			TokenManagerOptions{
+				ExpirationRefreshRatio: 0.07,
+			},
 		)
 		assert.NoError(t, err)
 		assert.NotNil(t, tokenManager)
@@ -1303,7 +1310,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 		res := testAuthResult(expiresOn)
 		idpResponse := &authResult{
@@ -1354,6 +1361,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		initialDelay := 100 * time.Millisecond
 		tokenManager, err := NewTokenManager(idp,
 			TokenManagerOptions{
+				ExpirationRefreshRatio: 0.07,
 				RetryOptions: RetryOptions{
 					MaxAttempts:       maxAttempts,
 					MaxDelay:          maxDelay,
@@ -1370,7 +1378,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 		res := testAuthResult(expiresOn)
 		res.IDToken.Oid = "test"
@@ -1443,6 +1451,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 		listener := &mockTokenListener{}
 		tokenManager, err := NewTokenManager(idp,
 			TokenManagerOptions{
+				ExpirationRefreshRatio: 0.07,
 				RetryOptions: RetryOptions{
 					MaxAttempts: 100,
 				},
@@ -1456,7 +1465,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 		res := testAuthResult(expiresOn)
 		idpResponse := &authResult{
