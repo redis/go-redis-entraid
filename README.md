@@ -407,8 +407,10 @@ Options for the token credential identity provider, which gets tokens from any `
 ```go
 type TokenCredentialIdentityProviderOptions struct {
     // Required: Returns the credential used to request a token.
-    // Called on every token request, so each refresh gets a new token
-    // instead of one from the credential's own cache.
+    // Called on every token request. A long-lived credential can return
+    // a cached token. It should refresh that token before the token manager
+    // does (at ExpirationRefreshRatio of the lifetime), so a refresh does
+    // not send an unneeded AUTH with the same token.
     NewCredential func() (azcore.TokenCredential, error)
 
     // Optional: Scopes for token access

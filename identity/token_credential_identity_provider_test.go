@@ -75,6 +75,20 @@ func TestTokenCredentialIdentityProvider_RequestToken(t *testing.T) {
 		assert.ErrorContains(t, err, "failed to create token credential: no federated token file")
 	})
 
+	t.Run("returns an error when NewCredential returns a nil credential", func(t *testing.T) {
+		t.Parallel()
+		provider, err := NewTokenCredentialIdentityProvider(TokenCredentialIdentityProviderOptions{
+			NewCredential: func() (azcore.TokenCredential, error) { return nil, nil },
+		})
+		assert.NoError(t, err)
+
+		assert.NotPanics(t, func() {
+			resp, err := provider.RequestToken(context.Background())
+			assert.Nil(t, resp)
+			assert.ErrorIs(t, err, ErrNilCredential)
+		})
+	})
+
 	t.Run("returns an error when GetToken fails", func(t *testing.T) {
 		t.Parallel()
 		cred := &mockAzureCredential{}

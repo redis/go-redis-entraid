@@ -13,6 +13,9 @@ import (
 // ErrNewCredentialRequired is returned when TokenCredentialIdentityProviderOptions has no NewCredential.
 var ErrNewCredentialRequired = errors.New("NewCredential is required")
 
+// ErrNilCredential is returned when NewCredential returns a nil credential and no error.
+var ErrNilCredential = errors.New("NewCredential returned a nil credential")
+
 // TokenCredentialIdentityProviderOptions represents the options for the TokenCredentialIdentityProvider.
 type TokenCredentialIdentityProviderOptions struct {
 	// NewCredential returns the credential used to request a token, for example
@@ -20,6 +23,12 @@ type TokenCredentialIdentityProviderOptions struct {
 	// It is called on every token request, like the DefaultAzureIdentityProvider
 	// does. A long-lived credential keeps its own token cache and can return a
 	// cached token when the token manager asks for a refresh.
+	//
+	// A credential that returns a cached token should refresh it before the
+	// token manager does, which is at ExpirationRefreshRatio of the token
+	// lifetime. Otherwise each refresh returns the same token and the client
+	// sends an unneeded AUTH, and connections are authenticated with a token
+	// that is closer to expiry than it needs to be.
 	// Required.
 	NewCredential func() (azcore.TokenCredential, error)
 	// Scopes is the list of scopes used to request a token from the identity provider.
@@ -54,6 +63,9 @@ func (p *TokenCredentialIdentityProvider) RequestToken(ctx context.Context) (sha
 	cred, err := p.newCredential()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create token credential: %w", err)
+	}
+	if cred == nil {
+		return nil, ErrNilCredential
 	}
 
 	token, err := cred.GetToken(ctx, policy.TokenRequestOptions{Scopes: p.scopes})
