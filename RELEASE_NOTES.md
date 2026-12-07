@@ -1,3 +1,77 @@
+# v1.2.0 (2026-12-07)
+
+## Introduction
+
+This release adds a credentials provider for any `azcore.TokenCredential`, and
+keeps new connections working while the identity provider is slow or down.
+
+- **`NewTokenCredentialCredentialsProvider`**: use it when none of the built-in
+  providers creates the credential you need. For example, Workload Identity
+  with a client ID that differs from `AZURE_CLIENT_ID`. `NewCredential` is
+  called on every token request. A long-lived credential can return a cached
+  token, and should refresh it before `ExpirationRefreshRatio` of the lifetime,
+  so a refresh does not send an unneeded `AUTH` with the same token.
+- **Cached tokens while renewal is blocked**: a read returns the cached token
+  at once while it has more than one second of validity left. If renewal is
+  due, readers share one background refresh, subject to retry backoff. A hung
+  identity provider no longer delays new connections. Without a usable cached
+  token, callers wait for the refresh or their deadline. Forced refreshes
+  (`GetToken(true)`) still request a fresh token and report errors.
+
+```go
+provider, err := entraid.NewTokenCredentialCredentialsProvider(entraid.TokenCredentialCredentialsProviderOptions{
+    TokenCredentialIdentityProviderOptions: identity.TokenCredentialIdentityProviderOptions{
+        NewCredential: func() (azcore.TokenCredential, error) {
+            return azidentity.NewWorkloadIdentityCredential(&azidentity.WorkloadIdentityCredentialOptions{
+                ClientID: os.Getenv("REDIS_CLIENT_ID"),
+            })
+        },
+    },
+})
+```
+
+See [Any azcore.TokenCredential](README.md#any-azcoretokencredential).
+
+## Changes
+
+## 🚀 Features
+
+- feat(provider): add a provider for any azcore.TokenCredential ([#31](https://github.com/redis/go-redis-entraid/pull/31))
+
+## 🐛 Bug Fixes
+
+- Cached tokens are served while renewal is blocked, so a new connection does not wait for an unresponsive identity provider while the current token is valid ([#29](https://github.com/redis/go-redis-entraid/issues/29)) ([#30](https://github.com/redis/go-redis-entraid/pull/30))
+
+## 🧰 Maintenance
+
+- docs: pass the managed identity object ID as UserAssignedObjectID ([#32](https://github.com/redis/go-redis-entraid/pull/32))
+- test(manager): stop a subtest when Start fails ([#34](https://github.com/redis/go-redis-entraid/pull/34))
+- test(manager): use longer token lifetimes ([#35](https://github.com/redis/go-redis-entraid/pull/35))
+
+## Behavior changes
+
+- Periodic renewal starts with the first subscription and stops at the last
+  unsubscribe. A refresh that is already running can finish after the last
+  unsubscribe, so a reconnect after a rejected token can still succeed. No new
+  requests start while idle.
+- A negative `RetryOptions.InitialDelay` now uses the default.
+
+## Contributors
+
+Thanks to @terrorobe for #29 and #30, and to @stanhu for #31 and #32.
+
+## Compatibility
+
+- Go: 1.23+
+- go-redis: v9.9.0+
+- No breaking API changes.
+
+# v1.1.1 (2026-11-11)
+
+Token renewal keeps running after a failed renewal, and new connections use the
+current token during an identity provider outage while it is valid. See
+[the release](https://github.com/redis/go-redis-entraid/releases/tag/v1.1.1).
+
 # v1.1.0 (2026-10-29)
 
 ## Introduction
