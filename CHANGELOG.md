@@ -5,6 +5,28 @@ All notable changes to go-redis-entraid will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-07
+
+### Added
+- feat(provider): add `NewTokenCredentialCredentialsProvider` and `identity.TokenCredentialIdentityProvider` for any `azcore.TokenCredential`, for example Workload Identity with a specific client ID @stanhu (#31)
+
+### Fixed
+- fix(provider): serve cached tokens while renewal is blocked. A new connection no longer waits for a slow or unavailable identity provider while the current token is valid (#29) @terrorobe (#30)
+
+### Changed
+- docs: pass the managed identity object ID as `UserAssignedObjectID` @stanhu (#32)
+- test(manager): stop a subtest when Start fails @ndyakov (#34)
+- test(manager): use longer token lifetimes @ndyakov (#35)
+
+### Compatibility
+- Go: 1.23+
+- go-redis: v9.9.0+
+
+## [1.1.1] - 2026-11-11
+
+### Fixed
+- fix(manager): keep renewing the token after a failed renewal, and keep new connections working during an identity provider outage while the current token is valid @ignacyr (#28)
+
 ## [1.1.0] - 2026-10-29
 
 ### Added
