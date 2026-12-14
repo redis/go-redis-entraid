@@ -170,13 +170,16 @@ func newConnTracker(name string, list func(ctx context.Context) ([]string, error
 	}
 }
 
-// subscribedIDs returns the IDs of the subscribed connections named
-// c.name in the given CLIENT LIST outputs.
-func (c *connTracker) subscribedIDs(lists []string) []string {
-	var ids []string
+type subscriber struct {
+	id, addr string
+}
+
+// Keep the peer address so recovery tests can match a subscriber to a dialed socket.
+func subscribers(lists []string, clientName string) []subscriber {
+	var found []subscriber
 	for _, list := range lists {
 		for _, line := range strings.Split(list, "\n") {
-			var id, name string
+			var id, addr, name string
 			subs := 0
 			for _, f := range strings.Fields(line) {
 				k, v, ok := strings.Cut(f, "=")
@@ -186,6 +189,8 @@ func (c *connTracker) subscribedIDs(lists []string) []string {
 				switch k {
 				case "id":
 					id = v
+				case "addr":
+					addr = v
 				case "name":
 					name = v
 				case "sub", "psub", "ssub":
@@ -193,12 +198,12 @@ func (c *connTracker) subscribedIDs(lists []string) []string {
 					subs += n
 				}
 			}
-			if name == c.name && subs > 0 {
-				ids = append(ids, id)
+			if name == clientName && subs > 0 {
+				found = append(found, subscriber{id: id, addr: addr})
 			}
 		}
 	}
-	return ids
+	return found
 }
 
 // start records the subscribed connections present now, then keeps
@@ -213,8 +218,8 @@ func (c *connTracker) start(t *testing.T) {
 		t.Logf("CLIENT LIST is not available (%v); rotations are not counted", err)
 		return
 	}
-	for _, id := range c.subscribedIDs(lists) {
-		c.ids[id] = struct{}{}
+	for _, sub := range subscribers(lists, c.name) {
+		c.ids[sub.id] = struct{}{}
 	}
 	c.initial = len(c.ids)
 	go func() {
@@ -234,8 +239,8 @@ func (c *connTracker) start(t *testing.T) {
 				c.mu.Unlock()
 				return
 			}
-			for _, id := range c.subscribedIDs(lists) {
-				c.ids[id] = struct{}{}
+			for _, sub := range subscribers(lists, c.name) {
+				c.ids[sub.id] = struct{}{}
 			}
 			c.mu.Unlock()
 		}
