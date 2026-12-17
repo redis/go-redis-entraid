@@ -20,6 +20,11 @@ import (
 // clients must finish initialization and own their subscriptions themselves.
 func subscribedPipeClient(t *testing.T, p *entraidCredentialsProvider) (*redis.Client, *atomic.Int32) {
 	t.Helper()
+	return subscribedPipeClientWithAuth(t, p, nil)
+}
+
+func subscribedPipeClientWithAuth(t *testing.T, p *entraidCredentialsProvider, validate func([]string) error) (*redis.Client, *atomic.Int32) {
+	t.Helper()
 	clientEnd, serverEnd := net.Pipe()
 	done := make(chan struct{})
 	auths := &atomic.Int32{}
@@ -41,6 +46,11 @@ func subscribedPipeClient(t *testing.T, p *entraidCredentialsProvider) (*redis.C
 			case "auth":
 				auths.Add(1)
 				reply = "+OK\r\n"
+				if validate != nil {
+					if err := validate(args); err != nil {
+						reply = "-WRONGPASS " + err.Error() + "\r\n"
+					}
+				}
 			default:
 				reply = "-ERR unsupported fixture command\r\n"
 			}
@@ -52,7 +62,7 @@ func subscribedPipeClient(t *testing.T, p *entraidCredentialsProvider) (*redis.C
 	var dialed atomic.Bool
 	client := redis.NewClient(&redis.Options{
 		Protocol: 2, DisableIdentity: true, StreamingCredentialsProvider: p,
-		PoolSize: 1, MaxRetries: -1, ReadTimeout: time.Second, WriteTimeout: time.Second,
+		PoolSize: 1, MaxActiveConns: 1, MaxRetries: -1, ReadTimeout: time.Second, WriteTimeout: time.Second,
 		Dialer: func(context.Context, string, string) (net.Conn, error) {
 			if dialed.Swap(true) {
 				return nil, fmt.Errorf("fixture connection was redialed")

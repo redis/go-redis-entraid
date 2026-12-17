@@ -1,6 +1,8 @@
 package entraid
 
 import (
+	"log/slog"
+
 	"github.com/redis/go-redis-entraid/manager"
 	"github.com/redis/go-redis-entraid/token"
 )
@@ -33,4 +35,10 @@ func (l *entraidTokenListener) OnNext(t *token.Token) {
 // This function is typically called when the token manager fails to retrieve a token.
 func (l *entraidTokenListener) OnError(err error) {
 	l.cp.onTokenError(err)
+}
+
+// OnRenewalError reports a transient acquisition outage without invalidating
+// still-valid Redis credentials. Applications can configure slog's default handler.
+func (l *entraidTokenListener) OnRenewalError(err error) {
+	slog.Warn("entraid token renewal failed; background recovery continues", "error", err)
 }

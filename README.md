@@ -968,6 +968,32 @@ The choice between these types depends on your specific use case:
 
 ## Error Handling
 
+### Renewal outages
+
+The built-in manager retries token acquisition in bounded exponential-backoff
+rounds. Exhausting `MaxAttempts` does not stop background renewal: the next
+round starts after `max(MaxDelay, InitialDelay)`, without requiring a reconnect.
+`IsRetryable` controls retries within a round; non-retryable failures still reach
+credential listeners immediately, and a later round may recover.
+
+While the cached token is unexpired, retryable round exhaustion is reported by
+the credentials provider through Go's default `log/slog` logger at warning level,
+not through Redis credential listeners' `OnError`. Configure `slog.SetDefault`
+to route these diagnostics. Custom manager listeners may implement
+`manager.TokenRenewalErrorListener`; otherwise they retain the existing
+`OnError` behavior. Diagnostic callbacks must return promptly.
+
+Refresh deadlines are not expiration deadlines. Cached reads continue to use a
+valid token during renewal outages, retaining the existing one-second minimum
+remaining validity for new authentication. Expired cached tokens are not returned.
+If renewal has not succeeded at actual expiration, the manager reports
+`manager.ErrTokenExpired` through `OnError`, including during an outstanding
+request or backoff. Recovery remains active while subscribed; provider shutdown
+cancels it. This does not bypass Redis authentication or add password/key fallback.
+
+The existing provider and token-manager interfaces and the Go 1.23 module
+minimum are unchanged. Go 1.26 consumers require no API migration.
+
 ### Available Errors
 
 The library provides several error types that you can check against:

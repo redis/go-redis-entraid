@@ -49,7 +49,7 @@ type entraidTokenManager struct {
 	// listener is the single listener for the token manager.
 	// It is used to receive updates from the token manager.
 	// The token manager will call the listener's OnNext method with the updated token.
-	// If an error occurs, the token manager will call the listener's OnError method with the error.
+	// Errors use OnError, or OnRenewalError for supported transient diagnostics.
 	// if listener is set, Start will fail
 	listener TokenListener
 
@@ -105,7 +105,12 @@ func (e *entraidTokenManager) GetTokenWithContext(ctx context.Context, forceRefr
 // timer. Check nextDemand before starting a scheduled refresh. Retries of that
 // refresh use the renewal loop's own backoff. Foreground reads have no timer.
 func (e *entraidTokenManager) getToken(ctx context.Context, forceRefresh bool, scheduled <-chan struct{}, attempt int) (*token.Token, error) {
+	return e.getTokenWithExpiry(ctx, forceRefresh, scheduled, attempt, nil, nil)
+}
+
+func (e *entraidTokenManager) getTokenWithExpiry(ctx context.Context, forceRefresh bool, scheduled <-chan struct{}, attempt int, expired <-chan time.Time, onExpired func()) (*token.Token, error) {
 	var owner context.Context
+acquisitions:
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -166,19 +171,24 @@ func (e *entraidTokenManager) getToken(ctx context.Context, forceRefresh bool, s
 			flight.demand = true
 		}
 		e.tokenRWLock.Unlock()
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-scheduled:
-			return nil, nil
-		case <-flight.done:
-			if !compatible {
-				continue
+		for {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-scheduled:
+				return nil, nil
+			case <-expired:
+				expired = nil
+				onExpired()
+			case <-flight.done:
+				if !compatible {
+					continue acquisitions
+				}
+				if err := ctx.Err(); err != nil {
+					return nil, err
+				}
+				return flight.token, flight.err
 			}
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			return flight.token, flight.err
 		}
 	}
 }
@@ -271,7 +281,7 @@ func canUseCachedToken(t *token.Token) bool {
 // Start starts the token manager and returns cancelFunc to stop the token manager.
 // It takes a TokenListener as an argument, which is used to receive updates.
 // The token manager will call the listener's OnNext method with the updated token.
-// If an error occurs, the token manager will call the listener's OnError method with the error.
+// Errors use OnError, or OnRenewalError for supported transient diagnostics.
 func (e *entraidTokenManager) Start(listener TokenListener) (StopFunc, error) {
 	return e.StartWithContext(context.Background(), listener)
 }
@@ -352,6 +362,19 @@ func (e *entraidTokenManager) start(ctx context.Context, listener TokenListener,
 		// renewalDelay is the wait before renewing a token that is already due:
 		// initialDelay, or roundDelay after a failed round
 		renewalDelay := initialDelay
+		expiration := time.NewTimer(time.Until(initial.ExpirationOn()))
+		defer expiration.Stop()
+		expired := expiration.C
+		onExpired := func() {
+			expired = nil
+			e.tokenRWLock.RLock()
+			current := e.token
+			active := e.changed == seen
+			e.tokenRWLock.RUnlock()
+			if active && current != nil && !time.Now().Before(current.ExpirationOn()) {
+				listener.OnError(ErrTokenExpired)
+			}
+		}
 
 	rounds:
 		for {
@@ -371,63 +394,89 @@ func (e *entraidTokenManager) start(ctx context.Context, listener TokenListener,
 			// Notify the listener once, then reschedule.
 			if seen != changed {
 				seen, renewalDelay = changed, initialDelay
+				expiration.Reset(time.Until(t.ExpirationOn()))
+				expired = expiration.C
 				listener.OnNext(t)
 				continue
 			}
-			select {
-			case <-closed:
-				return
-			case <-changed:
-				continue
-			case <-time.After(timeToRenewal):
-				renewalDelay = 0 // this wait elapsed; a deferred round waits only until nextDemand
+			renewal := time.After(timeToRenewal)
+		waiting:
+			for {
+				select {
+				case <-closed:
+					return
+				case <-changed:
+					continue rounds
+				case <-expired:
+					onExpired()
+				case <-renewal:
+					break waiting
+				}
+			}
+			renewalDelay = 0 // this wait elapsed; a deferred round waits only until nextDemand
 
-				// Token is about to expire, refresh it
-				delay := initialDelay
-				for i := 0; i < e.retryOptions.MaxAttempts; i++ {
-					_, err := e.getToken(context.Background(), true, changed, i)
-					if err == nil || internal.IsClosed(closed) {
-						break // reschedule against the current token and retry deadline
-					}
+			// Token is about to expire, refresh it
+			delay := initialDelay
+			for i := 0; i < e.retryOptions.MaxAttempts; i++ {
+				_, err := e.getTokenWithExpiry(context.Background(), true, changed, i, expired, onExpired)
+				if err == nil || internal.IsClosed(closed) {
+					break // reschedule against the current token and retry deadline
+				}
 
-					// check if err is retriable
-					if e.retryOptions.IsRetryable(err) {
-						if i == e.retryOptions.MaxAttempts-1 {
-							// last attempt, call OnError and start a new round after roundDelay
-							listener.OnError(fmt.Errorf("max attempts reached: %w", err))
-							renewalDelay = roundDelay
-							break
-						}
-
-						// Exponential backoff
-						if delay < maxDelay {
-							delay = time.Duration(float64(delay) * e.retryOptions.BackoffMultiplier)
-						}
-						if delay > maxDelay {
-							delay = maxDelay
-						}
-
-						select {
-						case <-closed:
-							return
-						case <-changed:
-							continue rounds
-						case <-time.After(delay):
-							// continue to next attempt
-						}
-					} else {
-						// not retriable, but the identity provider may recover:
-						// call OnError and start a new round after roundDelay
-						listener.OnError(err)
+				if e.retryOptions.IsRetryable(err) {
+					if i == e.retryOptions.MaxAttempts-1 {
+						e.reportRenewalError(listener, fmt.Errorf("max attempts reached: %w", err))
 						renewalDelay = roundDelay
 						break
 					}
+
+					// Exponential backoff
+					if delay < maxDelay {
+						delay = time.Duration(float64(delay) * e.retryOptions.BackoffMultiplier)
+					}
+					if delay > maxDelay {
+						delay = maxDelay
+					}
+
+					retry := time.NewTimer(delay)
+				backoff:
+					for {
+						select {
+						case <-closed:
+							retry.Stop()
+							return
+						case <-changed:
+							retry.Stop()
+							continue rounds
+						case <-expired:
+							onExpired()
+						case <-retry.C:
+							break backoff
+						}
+					}
+				} else {
+					// Non-retryable errors end this burst, not background recovery.
+					listener.OnError(err)
+					renewalDelay = roundDelay
+					break
 				}
 			}
 		}
 	}()
 
 	return func() error { return e.stopRun(closed, keepDemand) }, nil
+}
+
+func (e *entraidTokenManager) reportRenewalError(listener TokenListener, err error) {
+	e.tokenRWLock.RLock()
+	current := e.token
+	valid := current != nil && time.Now().Before(current.ExpirationOn())
+	e.tokenRWLock.RUnlock()
+	if diagnostics, ok := listener.(TokenRenewalErrorListener); ok && valid {
+		diagnostics.OnRenewalError(err)
+		return
+	}
+	listener.OnError(err)
 }
 
 // Stop retires both active renewal and acquisition from an abandoned startup.

@@ -105,13 +105,25 @@ type TokenManagerStopper interface{ Stop() error }
 type StopFunc func() error
 
 // TokenListener is an interface that contains the methods for receiving updates from the token manager.
-// The token manager will call the listener's OnTokenNext method with the updated token.
-// If an error occurs, the token manager will call the listener's OnTokenError method with the error.
+// The token manager calls OnNext with updated tokens and OnError with failures.
+// A TokenRenewalErrorListener can receive retryable renewal exhaustion separately
+// while the current token is still valid.
 type TokenListener interface {
 	// OnNext is called when the token is updated.
 	OnNext(t *token.Token)
-	// OnError is called when an error occurs.
+	// OnError reports failures, including actual token expiry. Retryable renewal
+	// exhaustion uses OnRenewalError instead when supported and the token is valid.
 	OnError(err error)
+}
+
+// TokenRenewalErrorListener optionally separates retryable renewal exhaustion
+// from credential errors while the current token has not expired. Listeners
+// without this capability continue receiving these errors through OnError.
+type TokenRenewalErrorListener interface {
+	// OnRenewalError reports a failed retry round, not invalid credentials.
+	// Recovery continues after the configured round delay. Like OnNext and
+	// OnError, this callback runs synchronously and must return promptly.
+	OnRenewalError(err error)
 }
 
 // entraidIdentityProviderResponseParser is the default implementation of the IdentityProviderResponseParser interface.
