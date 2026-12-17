@@ -1082,7 +1082,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 
 		res := testAuthResult(expiresOn)
@@ -1151,7 +1151,7 @@ func TestEntraidTokenManager_Streaming(t *testing.T) {
 
 		assert.NoError(t, err)
 
-		expiresIn := time.Second
+		expiresIn := 10 * time.Second
 		expiresOn := time.Now().Add(expiresIn).UTC()
 		res := testAuthResult(expiresOn)
 		idpResponse := &authResult{
